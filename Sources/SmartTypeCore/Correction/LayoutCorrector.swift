@@ -107,7 +107,8 @@ package struct LayoutCorrector {
     }
 
     /// The conversion of `word` that reads better than the word as typed, in whichever layout
-    /// that could have typed it reads best.
+    /// that could have typed it reads best. The keys inside the word decide which side is a word
+    /// at all (`InnerKeys`).
     private func betterReading(of word: String) -> (text: String, layoutID: String)? {
         let sources = sourceIDs(of: word)
         let asTyped = layouts.filter { sources.contains($0.id) }
@@ -115,15 +116,15 @@ package struct LayoutCorrector {
         guard let asTyped else { return nil }
         // A conversion that changes nothing is no reading of its own, even into a layout that
         // could not have typed the word: one that lacks its keys lets them through as they are.
-        let readings = converters(from: sources).compactMap { converter -> Reading? in
+        let better = converters(from: sources).compactMap { converter -> Reading? in
             let text = converter.convert(word)
-            guard text != word else { return nil }
-            return (text, converter.target.id, detector.plausibility(of: letters(text), as: converter.target.language))
+            let inner = InnerKeys(of: word, through: converter)
+            guard text != word, inner.keepLetters else { return nil }
+            let plausibility = detector.plausibility(of: letters(text), as: converter.target.language)
+            return plausibility > (inner.keepPunctuation ? asTyped : .unknown)
+                ? (text, converter.target.id, plausibility) : nil
         }
-        guard let best = readings.max(by: { $0.plausibility < $1.plausibility }), best.plausibility > asTyped else {
-            return nil
-        }
-        return (best.text, best.layoutID)
+        return better.max(by: { $0.plausibility < $1.plausibility }).map { ($0.text, $0.layoutID) }
     }
 
     private func changesAnything(_ converter: LayoutConverter, _ words: [String]) -> Bool {

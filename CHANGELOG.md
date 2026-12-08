@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixing a selection that mixes both layouts no longer turns a name or a rare word into
+  punctuation: «Эбби ghbdtn» became `",,b привет`, and «хэнк», «брэд» or «сэм» fared the same,
+  because what was left of the letters, "b" or "cv", passed for English. Such words now stay as
+  you typed them.
+- In the same kind of selection, a Russian word typed with the English layout is fixed even
+  when its letters sit on punctuation keys: `k.,k.` becomes «люблю» instead of staying, where
+  "kk" passed for an English word.
+
 ## [0.3.4] — 2026-11-05
 
 ### Added
