@@ -1,0 +1,65 @@
+name: Retry
+
+# GitHub has been short of macOS arm64 runners since November 2026 (actions/runner-images#15291):
+# a job no runner takes within 15 min is cancelled before its first step, and its run fails. This
+# re-runs such jobs, up to three times, and nothing else.
+#
+# workflow_run starts only the copy of this file on the default branch, so it works once it is on
+# main, for runs on every branch.
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+permissions:
+  actions: write # read the run's jobs, and re-run them
+  checks: read # read why a job was cancelled
+
+jobs:
+  retry:
+    name: 🔁 Re-run jobs no runner took
+    # The first attempt only: this job follows the later ones itself, so nothing depends on
+    # whether a re-run made with this token starts workflow_run again.
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+
+    steps:
+      # A job no runner took is cancelled with no runner and no steps, and so is one cancelled by
+      # a newer push (measured): only the annotation tells them apart. A job that failed or was
+      # cancelled for any other reason leaves the run as it is.
+      - name: 🔁 Re-run jobs no runner took
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            stopped=$(gh api "repos/${GH_REPO}/actions/runs/${RUN}/attempts/${attempt}/jobs" --paginate \
+              --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .id')
+            if [ -z "${stopped}" ]; then
+              echo "Attempt ${attempt}: nothing failed"
+              exit 0
+            fi
+            for job in ${stopped}; do
+              untaken=$(gh api "repos/${GH_REPO}/check-runs/${job}/annotations" \
+                --jq 'any(.[]; .message | contains("was not acquired by Runner"))')
+              if [ "${untaken}" != true ]; then
+                echo "Attempt ${attempt}: job ${job} failed on its own, so the run stays as it is"
+                exit 0
+              fi
+            done
+
+            echo "Attempt ${attempt}: no runner took job $(echo ${stopped}); re-running"
+            gh run rerun "${RUN}" --failed
+            # Until the next attempt exists, watch would report this one.
+            until [ "$(gh api "repos/${GH_REPO}/actions/runs/${RUN}" --jq .run_attempt)" -gt "${attempt}" ]; do
+              sleep 10
+            done
+            if gh run watch "${RUN}" --exit-status --interval 30 > /dev/null; then
+              echo "Attempt $((attempt + 1)) passed"
+              exit 0
+            fi
+          done
+          echo "Attempt 4 failed too; the run stays as it is"
