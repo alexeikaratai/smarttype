@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A release no longer waits for Macs it does not need. Publishing it and updating the
+  Homebrew tap run on Linux, and CI checks that SmartType starts on macOS 26 on the Mac that
+  built it. GitHub ran short of Mac runners in December: publishing 0.3.5 was cancelled while
+  it waited for one, and went out on a second try.
+
 ## [0.3.5] — 2026-12-08
 
 ### Fixed

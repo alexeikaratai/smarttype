@@ -101,9 +101,12 @@ jobs:
 
   # ── Stage 3: GitHub Release ──────────────────────────────
 
+  # This job and the tap's need no Mac: they upload a zip and edit two files. On macOS runners,
+  # which GitHub ran short of, v0.3.5's release waited 15 min for one, was cancelled, and went
+  # out on a re-run (measured from the job's annotations).
   release:
     name: 🎉 Release
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     needs: build
     permissions:
       contents: write
@@ -143,7 +146,7 @@ jobs:
 
   homebrew:
     name: 🍺 Homebrew
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     needs: release
 
     steps:
@@ -178,12 +181,15 @@ jobs:
           git clone git@github.com:alexeikaratai/homebrew-tap.git "${TAP}"
           cd "${TAP}"
 
-          sed -i '' "s/version \".*\"/version \"${VERSION}\"/" Casks/smarttype.rb
-          sed -i '' "s/sha256 \".*\"/sha256 \"${ZIP_SHA}\"/" Casks/smarttype.rb
+          # `-i.bak` is the in-place form GNU sed (this runner) and BSD sed (a Mac) both read:
+          # GNU takes the script for a file name after `-i ''` and fails (measured with GNU sed
+          # 4.9). The backups stay behind in this clone, and `git add` below names its files.
+          sed -i.bak "s/version \".*\"/version \"${VERSION}\"/" Casks/smarttype.rb
+          sed -i.bak "s/sha256 \".*\"/sha256 \"${ZIP_SHA}\"/" Casks/smarttype.rb
           # The whole url line rather than a version inside it, which cannot drift as the url
           # changes shape.
-          sed -i '' "s|^  url \".*\"|  url \"${TAR_URL}\"|" Formula/smarttype.rb
-          sed -i '' "s/sha256 \".*\"/sha256 \"${TAR_SHA}\"/" Formula/smarttype.rb
+          sed -i.bak "s|^  url \".*\"|  url \"${TAR_URL}\"|" Formula/smarttype.rb
+          sed -i.bak "s/sha256 \".*\"/sha256 \"${TAR_SHA}\"/" Formula/smarttype.rb
 
           # A sed that matches nothing is silent: SmartDock's formula kept an old url while its
           # sha256 followed every release, and could not install at all. Fail instead.
